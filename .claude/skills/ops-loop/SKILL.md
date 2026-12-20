@@ -22,6 +22,7 @@ Fields, with defaults if missing:
 | `loop.activeFrom` / `loop.activeTo` | `08:00` / `23:30` | active window, Asia/Kuala_Lumpur |
 | `loop.verify` | `always` | `always` = screenshot-check every WhatsApp send; `on-error` = only when the script fails |
 | `delivery` | `auto` | if not `auto`, do not send WhatsApp (the manager is sending by hand); still read mail |
+| `replies` | `routine` | guest replies in the Airbnb inbox: `routine` = answer routine questions, hold the rest; `draft` = hold everything for approval; `off` = skip the inbox |
 
 ## 2. Outside active hours
 
@@ -34,14 +35,15 @@ for the earlier of `activeFrom` and 60 minutes from now (`ScheduleWakeup`, `noop
 Launch ONE subagent with the `Agent` tool, `subagent_type: "general-purpose"`,
 `model: <loop.model>`, `run_in_background: false`, and this prompt (fill the placeholders):
 
-> You are one pass of the Acelence Ops Board automation on this Mac. Settings: delivery=<delivery>, verify=<verify>.
+> You are one pass of the Acelence Ops Board automation on this Mac. Settings: delivery=<delivery>, verify=<verify>, replies=<replies>.
 > 1. If delivery is "auto", follow `.claude/skills/dispatch-whatsapp/SKILL.md` exactly (verify mode: <verify>).
 > 2. Then follow `.claude/skills/read-hotmail/SKILL.md` exactly.
+> 3. Then, unless replies is "off", follow `.claude/skills/reply-guests/SKILL.md` exactly (mode: <replies>).
 > When writing the `meta/dispatcher` heartbeat, include `"model": "<loop.model>"`.
-> If one step fails, record the error where that skill says and still do the other step. Do not retry within this pass.
+> If one step fails, record the error where that skill says and still do the other steps. Do not retry within this pass.
 > Reply with one line per step: what was sent or read, or "nothing".
 
-Relay the subagent's two lines to the user, nothing more.
+Relay the subagent's lines to the user, nothing more.
 
 ## 4. Schedule the next pass
 

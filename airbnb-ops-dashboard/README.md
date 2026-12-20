@@ -52,6 +52,7 @@ is done, tap the unit box → *Cleaning done · unit ready* and the box turns gr
 |---|---|---|
 | Today's check-outs / check-ins | `today schedule/DDMMYY.xlsx` in Google Drive (Type, Unit Number, Listing Name, Guest, Date, Note) | ⋯ → *Import today's schedule*: paste the rows. Same confirmation code updates, never duplicates. |
 | Guest requirements, arrival-time changes | Airbnb emails in the Hotmail inbox | Read automatically by the Mac mini loop (`dispatcher/README.md`, Hotmail reader). New requests pop up on the board; ETA changes update the reservation and notify the Airbnb team. Manual fallback: *+ Add* on the requests pane. |
+| Guest questions in the Airbnb inbox | airbnb.com host inbox, driven in the browser by the Mac mini loop | Routine questions are answered from `dispatcher/guest_kb.md`; anything sensitive appears as a *Guest reply* draft on the board for one-tap approval. Mode under ⋯ → *Guest replies*. |
 | Cleaning issues | Airbnb cleaning chat | *Report issue* on the unit box, then WhatsApp it to management |
 | Unit list | `Listing Unit Map (1).xlsx` | Built into `index.html` (`UNIT_MAP`). Edit there when units are added. |
 | Booking amount | Booking monitoring file (not wired yet) | *Edit* next to Booking in the reservation sheet. The header tile sums whatever is entered. |
@@ -66,8 +67,10 @@ rows can be imported today and show up when the date rolls over. Cleaning states
   otherwise in *local* mode.
 - `data/seed.js` – local-mode demo data (today's real schedule as of 14 Sep 2026).
 - `manifest.webmanifest`, `sw.js`, `icons/` – PWA install and offline shell for self-hosting.
-- `dispatcher/` – AppleScript that posts into a WhatsApp group on the Mac, plus setup notes;
-  the Claude Code skill that runs it lives at `.claude/skills/dispatch-whatsapp/SKILL.md`.
+- `dispatcher/` – AppleScript that posts into a WhatsApp group on the Mac, the Apple Mail reader,
+  the listing→unit map and `guest_kb.md` (what the Mac may tell guests), plus setup notes.
+  The Claude Code skills that run on the Mac live in `.claude/skills/` (`ops-loop`,
+  `dispatch-whatsapp`, `read-hotmail`, `reply-guests`).
 - `tools/build-artifact.py` – strips the document skeleton and local seed to produce the
   fragment published on claude.ai.
 

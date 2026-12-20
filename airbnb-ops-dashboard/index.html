@@ -283,7 +283,7 @@ a{color:var(--accent)}
   </section>
   <div class="rail">
     <section class="pane" data-pane="requests" id="pane-requests">
-      <header><h2>Guest requests &amp; issues</h2><span class="cnt" id="req-cnt"></span><div class="right"><button class="btn sm ghost" id="addreq">+ Add</button></div></header>
+      <header><h2>Requests, issues &amp; replies</h2><span class="cnt" id="req-cnt"></span><div class="right"><button class="btn sm ghost" id="addreq">+ Add</button></div></header>
       <div id="requests"></div>
     </section>
     <section class="pane" data-pane="feed" id="pane-feed">
@@ -329,11 +329,11 @@ const ST_LABEL = {idle:"No movement",occupied:"Occupied",checkout:"Check-out 12 
 const KIND = {out:"OUT",in:"IN",clean:"CLN",rq:"REQ",eta:"ETA",issue:"ISS",note:"NOTE"};
 
 const S = {res:{}, req:{}, units:{}, feed:[], mode:"connecting", role:"manager", db:null};
-const CFG = {groups:{team:"Airbnb Team",cleaning:"Cleaning Team"}, delivery:"auto", loop:{model:"sonnet",intervalMin:5,activeFrom:"08:00",activeTo:"23:30",verify:"always"}};
+const CFG = {groups:{team:"Airbnb Team",cleaning:"Cleaning Team"}, delivery:"auto", replies:"routine", loop:{model:"sonnet",intervalMin:5,activeFrom:"08:00",activeTo:"23:30",verify:"always"}};
 const MODELS = {sonnet:"Claude Sonnet 5 (recommended)",opus:"Claude Opus 5",haiku:"Claude Haiku 4.5 (cheapest)"}; /* auto = Mac mini dispatcher sends, tap = open WhatsApp now, batch = collect */
 S.dispatcher=null;
 try{ Object.assign(CFG, JSON.parse(localStorage.getItem("acelence-ops-cfg")||"{}")); }catch(e){}
-function saveCfg(){ try{ localStorage.setItem("acelence-ops-cfg",JSON.stringify(CFG)); }catch(e){} if(S.mode==="live"&&S.db){ S.db.doc("meta/config").set({groups:CFG.groups,delivery:CFG.delivery,loop:CFG.loop,updatedAt:nowISO()}).catch(()=>{}); } }
+function saveCfg(){ try{ localStorage.setItem("acelence-ops-cfg",JSON.stringify(CFG)); }catch(e){} if(S.mode==="live"&&S.db){ S.db.doc("meta/config").set({groups:CFG.groups,delivery:CFG.delivery,replies:CFG.replies,loop:CFG.loop,updatedAt:nowISO()}).catch(()=>{}); } }
 const grpName = g=>CFG.groups[g]||g;
 const UI = {tab:"today", ch:"all", overlay:null, popupShown:false};
 const $ = s=>document.querySelector(s);
@@ -398,7 +398,7 @@ async function boot(){
       if(fresh.length){ if(!UI.overlay) openSheet({type:"popup"}); else toast(`${fresh.length} new request${fresh.length>1?"s":""}`); } } });
   sub("units",snap=>{ const o={}; snap.docs.forEach(d=>{ if(d.exists){ const v=d.data(); o[v.code||d.id]=v; } }); S.units=o; render(); if(!f3){f3=1;first();} });
   db.doc("meta/dispatcher").onSnapshot(d=>{ S.dispatcher=d.exists?d.data():null; renderOutbox(); },()=>{});
-  db.doc("meta/config").get().then(d=>{ if(d.exists){ const c=d.data(); if(c.groups) CFG.groups=c.groups; if(c.delivery) CFG.delivery=c.delivery; if(c.loop) CFG.loop={...CFG.loop,...c.loop}; render(); } }).catch(()=>{});
+  db.doc("meta/config").get().then(d=>{ if(d.exists){ const c=d.data(); if(c.groups) CFG.groups=c.groups; if(c.delivery) CFG.delivery=c.delivery; if(c.loop) CFG.loop={...CFG.loop,...c.loop}; if(c.replies) CFG.replies=c.replies; render(); } }).catch(()=>{});
   db.collection("feed").orderBy("ts","desc").limit(200).onSnapshot(snap=>{ S.feed=snap.docs.filter(d=>d.exists).map(d=>d.data()); render(); if(!f4){f4=1;first();} },e=>{ console.error(e); });
   setSync();
 }
@@ -491,7 +491,18 @@ function renderUnits(){
   }
   $("#units").innerHTML=html; $("#units-cnt").textContent=`${active} active of ${UNITS.length}`;
 }
+function replyCard(q){
+  const st=q.status;
+  const acts = st==="new" ? `<button class="btn ok sm" data-act="approve" data-id="${q.id}">Approve &amp; send to guest</button><button class="btn sm ghost" data-act="done" data-id="${q.id}">Dismiss</button>`
+    : st==="approved" ? `<span class="tag info">Approved · Mac mini will send</span><button class="btn sm ghost" data-act="reopen" data-id="${q.id}">Edit again</button>`
+    : st==="sent" ? `<span class="tag ok">Sent to guest ${klTime(q.sentAt)}</span>` : `<button class="btn sm ghost" data-act="delreq" data-id="${q.id}">Remove</button>`;
+  return `<article class="rq ${st==="new"?"new":st==="sent"?"done":"sent"}" style="border-left-color:var(--accent)"><div class="head"><span class="tag" style="background:var(--accent-soft);color:var(--accent)">Guest reply</span><span class="unit">${esc(q.unit||"—")}</span><span class="guest">${esc(q.guest||"")}</span><span class="src">${esc(q.source||"Airbnb inbox")}${q.autoHeld?" · held for approval":""}</span></div>
+    <div class="txt small muted" style="margin-bottom:4px">Guest: ${esc(q.question||"")}</div>
+    ${st==="new"?`<textarea id="dr-${q.id}" style="min-height:70px">${esc(q.draft||"")}</textarea>`:`<div class="txt">${esc(q.draft||"")}</div>`}
+    <div class="acts" style="margin-top:8px">${acts}</div>${q.holdReason?`<div class="state">Why held: ${esc(q.holdReason)}</div>`:""}</article>`;
+}
 function reqCard(q){
+  if(q.kind==="reply") return replyCard(q);
   const isIssue=q.kind==="issue";
   const acts = q.status==="new"
     ? `<button class="btn clean sm" data-act="send" data-to="cleaning" data-id="${q.id}">WhatsApp → ${esc(grpName("cleaning"))}</button><button class="btn primary sm" data-act="send" data-to="team" data-id="${q.id}">WhatsApp → ${esc(grpName("team"))}</button><button class="btn sm ghost" data-act="done" data-id="${q.id}">Done</button>`
@@ -544,7 +555,7 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.platform) || (navigator.platform=
 function waUrl(text){ return (IS_IOS?"whatsapp://send?text=":"https://wa.me/?text=")+encodeURIComponent(text); }
 function waOpen(text){ const a=document.createElement("a"); a.href=waUrl(text); a.target="_blank"; a.rel="noopener"; document.body.appendChild(a); a.click(); a.remove(); }
 function waFormat(m){ return `*${m.title}*\n${m.body}`; }
-function pendingFor(g){ return S.feed.filter(m=>m.channel===g&&!m.wa).sort((a,b)=>a.ts.localeCompare(b.ts)); }
+function pendingFor(g){ return S.feed.filter(m=>m.channel===g&&!m.wa&&m.date===TODAY).sort((a,b)=>a.ts.localeCompare(b.ts)); }
 async function markSent(ids){ const t=nowISO(); for(const id of ids){ const m=S.feed.find(x=>x.id===id); if(m) await write("feed",id,{...m,wa:t,via:"tap"}); } }
 function sendGroup(g){ const list=pendingFor(g); if(!list.length)return; if(CFG.delivery==="auto") toast("Sending it yourself; the Mac mini will skip these"); waOpen(list.map(waFormat).join("\n\n")); markSent(list.map(m=>m.id)); toast(`${list.length} update${list.length>1?"s":""} handed to WhatsApp · choose "${grpName(g)}" and send`); }
 function post(kind,channel,title,body,unit,notify=true){
@@ -582,7 +593,7 @@ function renderOverlay(){
     <button data-role="attendance"><b>Attendance team</b><span>Arrivals, check-outs, guest arrival times.</span></button>
     <button data-role="cleaning"><b>Cleaning team</b><span>Mark units cleaned, report issues found during cleaning.</span></button></div>`);
   if(o.type==="popup"){ const list=openReq(); return sheet(`<h2>${list.length} item${list.length>1?"s":""} need${list.length>1?"":"s"} action</h2><div class="sub">Guest requests from Airbnb messages and issues raised by the cleaning team. One tap composes the WhatsApp message for the right group.</div>
-    ${list.map(q=>`<div class="popup"><div class="h"><span class="tag ${q.kind==='issue'?'clean':'bad'}">${q.kind==="issue"?"Issue":"Request"}</span><span class="unit">${esc(q.unit||"—")}</span><span>${esc(q.guest||"")}</span></div><div style="margin:6px 0 8px">${esc(q.text)}</div>
+    ${list.map(q=>q.kind==="reply"?replyCard(q):`<div class="popup"><div class="h"><span class="tag ${q.kind==='issue'?'clean':'bad'}">${q.kind==="issue"?"Issue":"Request"}</span><span class="unit">${esc(q.unit||"—")}</span><span>${esc(q.guest||"")}</span></div><div style="margin:6px 0 8px">${esc(q.text)}</div>
       <div class="row"><button class="btn clean sm" data-act="send" data-to="cleaning" data-id="${q.id}">WhatsApp → ${esc(grpName("cleaning"))}</button><button class="btn primary sm" data-act="send" data-to="team" data-id="${q.id}">WhatsApp → ${esc(grpName("team"))}</button><button class="btn sm ghost" data-act="done" data-id="${q.id}">Done</button></div></div>`).join("")}
     <div class="row" style="margin-top:14px"><button class="btn" data-close>Later</button></div>`); }
   if(o.type==="res"){ const r=S.res[o.id]; if(!r)return closeOverlay(); const st=unitState(r.unit); const reqs=Object.values(S.req).filter(q=>q.resId===r.id||q.unit===r.unit);
@@ -623,6 +634,12 @@ function renderOverlay(){
         <option value="auto" ${CFG.delivery==="auto"?"selected":""}>Automatic — the Mac mini sender posts each update into WhatsApp (no taps)</option>
         <option value="tap" ${CFG.delivery==="tap"?"selected":""}>Tap — open WhatsApp with the message after each update</option>
         <option value="batch" ${CFG.delivery==="batch"?"selected":""}>Batch — collect updates, send per group from the header buttons</option></select></div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" type="submit">Save</button></div></form></div>
+      <div class="sec"><div class="label" style="margin-bottom:6px">Guest replies (Airbnb inbox)</div><div class="small muted" style="margin-bottom:6px">The Mac mini reads unanswered guest messages in the Airbnb inbox and answers from the knowledge base (dispatcher/guest_kb.md). Anything about money, cancellations, complaints or facts missing from the knowledge base is always held here for your approval.</div>
+      <form id="repform"><div class="field"><label for="r-mode">Mode</label><select id="r-mode">
+        <option value="routine" ${CFG.replies==="routine"?"selected":""}>Send routine answers directly, hold the rest for me</option>
+        <option value="draft" ${CFG.replies==="draft"?"selected":""}>Draft everything, I approve each reply here</option>
+        <option value="off" ${CFG.replies==="off"?"selected":""}>Off — do not touch the Airbnb inbox</option></select></div>
       <div class="row" style="margin-top:8px"><button class="btn primary" type="submit">Save</button></div></form></div>
       <div class="sec"><div class="label" style="margin-bottom:6px">Mac mini automation</div><div class="small muted" style="margin-bottom:6px">The Claude loop on the Mac mini reads these each pass. Smaller model, longer interval and shorter hours all cut credit use.</div>
       <form id="loopform"><div class="row">
@@ -666,6 +683,7 @@ document.addEventListener("click",async e=>{
     if(a==="send")return sendReq(id,act.dataset.to).then(()=>{ if(UI.overlay?.type==="popup"&&!openReq().length) closeOverlay(); });
     if(a==="done")return doneReq(id).then(()=>{ if(UI.overlay?.type==="popup"&&!openReq().length) closeOverlay(); });
     if(a==="reopen")return write("req",id,{status:"new",assignedTo:null},true);
+    if(a==="approve"){ const ta=document.getElementById("dr-"+id); const draft=ta?ta.value.trim():(S.req[id]?.draft||""); if(!draft){ toast("Reply text is empty"); return; } return write("req",id,{status:"approved",draft,approvedAt:nowISO(),approvedBy:roleName()},true).then(()=>{ toast("Approved · Mac mini sends it on the next pass"); if(UI.overlay?.type==="popup"&&!openReq().length) closeOverlay(); }); }
     if(a==="delreq")return remove("req",id);
     if(a==="delres"){ if(confirm("Remove this reservation from the board?")){ await remove("res",id); closeOverlay(); } return; }
     if(a==="ust")return unitStatus(id,act.dataset.st);
@@ -688,6 +706,7 @@ document.addEventListener("click",async e=>{
 document.addEventListener("submit",async e=>{
   const f=e.target; e.preventDefault();
   if(f.id==="compose"){ const t=$("#composetxt").value.trim(); if(!t)return; $("#composetxt").value=""; await post("note",$("#composegrp").value,`NOTE`,t); return; }
+  if(f.id==="repform"){ CFG.replies=$("#r-mode").value; saveCfg(); render(); toast("Saved"); return; }
   if(f.id==="loopform"){ CFG.loop={model:$("#l-model").value,intervalMin:Number($("#l-int").value),activeFrom:$("#l-from").value||"08:00",activeTo:$("#l-to").value||"23:30",verify:$("#l-ver").value}; saveCfg(); render(); toast(S.mode==="live"?"Saved · Mac mini picks it up on its next pass":"Saved on this device"); return; }
   if(f.id==="cfgform"){ CFG.groups.team=$("#g-team").value.trim()||"Airbnb Team"; CFG.groups.cleaning=$("#g-clean").value.trim()||"Cleaning Team"; CFG.delivery=$("#g-del").value; saveCfg(); render(); toast("Saved"); return; }
   if(f.id==="etaform"){ await setEta(UI.overlay.id,$("#eta-t").value.trim(),$("#eta-n").value.trim()); closeOverlay(); return; }

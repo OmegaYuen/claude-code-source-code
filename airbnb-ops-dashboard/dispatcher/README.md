@@ -64,6 +64,36 @@ Setup, once:
 The reader never replies, moves, deletes or marks mail. It remembers which emails it has
 handled in the board's database (`meta/mail`), so restarting it never creates duplicates.
 
+## Guest replies (Airbnb inbox)
+
+The third step of the loop answers guests in the **Airbnb host inbox**, in the browser, the way
+OpenAI's Skydive or Claude's computer use drive an app: it reads the thread on screen, types the
+reply, presses send. Airbnb has no messaging API for hosts, so this is the only way.
+
+How it decides, every pass (`.claude/skills/reply-guests/SKILL.md`):
+
+| Guest message | What happens |
+|---|---|
+| Routine question answered by a line in `dispatcher/guest_kb.md` (check-in time, parking, Wi-Fi…) | Replied immediately, in the guest's language. Logged on the board as *sent*. |
+| Arrival time / flight number | Reservation ETA updated, `ARRIVAL UPDATE` queued for the Airbnb team group, short acknowledgement sent. |
+| Problem (ants, aircon, leak) | Issue pops up on the board; a reply ("sorry, we are sending the team") is **drafted, not sent**. |
+| Money, refund, cancellation, date change, complaint, anything not in the knowledge base | **Drafted, not sent.** It appears on the board as a *Guest reply* card; edit the text and tap *Approve & send to guest*. The Mac sends it on the next pass. |
+
+Mode is set on the board under ⋯ → **Guest replies**: *routine* (default, as above), *draft*
+(nothing goes out without your approval) or *off*.
+
+Setup, once:
+
+1. Fill in the `TODO` lines in `dispatcher/guest_kb.md` (building addresses, parking, Wi-Fi).
+   A topic that still says `TODO` is never answered automatically.
+2. Install the **Claude in Chrome** extension on the Mac mini and sign in to airbnb.com as the
+   host in that Chrome profile. (The Claude desktop app's built-in browser also works.)
+3. Run one pass by hand and watch it: `claude --model sonnet` then `/reply-guests`. The first
+   pass asks for permission to use the browser; allow it.
+
+The reader never accepts, declines, cancels or changes a reservation, never changes prices or
+the calendar, and never clicks links inside guest messages.
+
 ## Run it
 
 In this repo on the Mac mini:
@@ -74,8 +104,8 @@ claude
 ```
 
 No interval on the command: each pass reads the board's settings and schedules its own next
-wake. Leave that terminal open. (`/dispatch-whatsapp` and `/read-hotmail` also run on their
-own for a one-off pass.)
+wake. Leave that terminal open. (`/dispatch-whatsapp`, `/read-hotmail` and `/reply-guests` also run on
+their own for a one-off pass.)
 
 ## Credit use, and the settings that control it
 
